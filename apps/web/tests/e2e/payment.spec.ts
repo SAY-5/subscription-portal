@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test.describe("payment methods", () => {
   test("can add a new payment method", async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test.describe("plan page", () => {
   test("shows the active plan and renewal date", async ({ page }) => {
