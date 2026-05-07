@@ -60,4 +60,20 @@ class OrderRescheduleView(APIView):
         ser.is_valid(raise_exception=True)
         order.scheduled_for = ser.validated_data["scheduled_for"]
         order.save(update_fields=["scheduled_for", "updated_at"])
+        # Reschedule keeps status=scheduled so signals don't fire — emit
+        # the order.rescheduled event explicitly.
+        from apps.webhooks.dispatch import dispatch as _dispatch_webhook
+        from apps.webhooks.models import WebhookEvent
+
+        _dispatch_webhook(
+            WebhookEvent.ORDER_RESCHEDULED,
+            order.subscription.user_id,
+            {
+                "order_id": order.pk,
+                "subscription_id": order.subscription_id,
+                "status": order.status,
+                "scheduled_for": order.scheduled_for.isoformat(),
+                "total_cents": order.total_cents,
+            },
+        )
         return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)

@@ -111,6 +111,10 @@ Each run writes `bench/results/<timestamp>.json` plus a terse columnar text repo
 
 CI numbers will be lower (2-vCPU shared runner). `bench/baseline.json` is the gate the regression check compares against; rotate it deliberately when an intentional perf shift is accepted.
 
+## Webhooks
+
+State changes (`order.skipped`, `order.rescheduled`, `order.cancelled`) fan out to tenant-configured HTTP endpoints with HMAC-SHA256 signed payloads. The delivery worker runs via `python manage.py deliver_webhooks` (one-shot) or `--loop` (long-running). Failed deliveries retry on the schedule `1, 2, 4, 8, 16` minutes and then move to a dead-letter queue. See [ARCHITECTURE.md#webhooks](./ARCHITECTURE.md#webhooks) for the full contract — payload shape, headers, retry policy, and the admin DLQ API.
+
 ## What this is not
 
 - Not a real payment processor integration. `PaymentProvider` is an interface; the default `FakePaymentProvider` returns deterministic tokens. To wire Stripe, implement `tokenize()` against the Stripe SDK and set `PAYMENT_PROVIDER` in settings.

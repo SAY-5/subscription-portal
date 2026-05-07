@@ -92,6 +92,63 @@ The system never sees a raw PAN at any layer above the (third-party) tokenisatio
 
 Order lists use cursor pagination (DRF's `CursorPagination` keyed on `scheduled_for`). The cursor is opaque; clients only need to follow `next` and `previous`.
 
+A separate URL-safe `(timestamp, id)` cursor codec (`apps/orders/cursor.py`) is exported for callers that need a transparent encoding — for example admin tools paging through DLQ entries or webhook deliveries.
+
+## Webhooks
+
+Subscription state changes fan out to tenant-configured HTTP endpoints.
+
+```
+order.{skipped,rescheduled,cancelled} ─▶ WebhookEvent.dispatch() ─▶ WebhookDelivery (pending)
+                                                                        │
+                                                          deliver_webhooks worker tick
+                                                                        │
+                                                  ┌───── 2xx → delivered
+                                                  ├───── 4xx → failed (no retry; client error)
+                                                  └───── 5xx / timeout / transport
+                                                              │
+                                                  attempt_count += 1
+                                                  if attempt_count >= 5: status=dlq
+                                                  else: scheduled_for += backoff[attempt-1]
+```
+
+| event             | trigger                                    |
+| ----------------- | ------------------------------------------ |
+| `order.skipped`   | post_save signal when status -> `skipped`  |
+| `order.rescheduled` | view dispatches explicitly on success    |
+| `order.cancelled` | post_save signal when status -> `cancelled` |
+
+**Payload** is the canonical JSON encoding (sorted keys, no whitespace) of:
+
+```json
+{
+  "order_id": <int>,
+  "subscription_id": <int>,
+  "status": "<order-status>",
+  "scheduled_for": "<iso8601>",
+  "total_cents": <int>
+}
+```
+
+**Headers** sent with each delivery:
+
+| header                  | value                                                      |
+| ----------------------- | ---------------------------------------------------------- |
+| `X-Webhook-Signature`   | `hex(hmac_sha256(endpoint.secret, raw_body_bytes))`        |
+| `X-Webhook-Event`       | event type (e.g. `order.skipped`)                          |
+| `X-Webhook-Delivery-Id` | the `WebhookDelivery.id` (idempotency key for receivers)   |
+
+**Backoff:** `1, 2, 4, 8, 16` minutes after attempts 1..5. After the 5th attempt fails the row moves to `dlq`.
+
+**DLQ** entries are inspectable + replayable via the admin API:
+
+| method | path                                       | purpose                                  |
+| ------ | ------------------------------------------ | ---------------------------------------- |
+| GET    | `/api/admin/webhooks/dlq?cursor=`          | cursor-paginated list of DLQ deliveries  |
+| POST   | `/api/admin/webhooks/dlq/{id}/replay`      | re-enqueue with `attempt_count = 0`      |
+
+Both require `is_staff=True` and are tenant-scoped: a staff user only sees their own endpoints' DLQ.
+
 ## Deliberately not here
 
 - A scheduler that creates orders for a billing period.
