@@ -1,6 +1,11 @@
 from django.urls import path
 
-from .views import OrderListView, OrderRescheduleView, OrderSkipView
+from .views import (
+    OrderListView,
+    OrderReceiptUrlView,
+    OrderRescheduleView,
+    OrderSkipView,
+)
 
 urlpatterns = [
     path("orders", OrderListView.as_view(), name="me-orders"),
@@ -9,5 +14,10 @@ urlpatterns = [
         "orders/<int:pk>/reschedule",
         OrderRescheduleView.as_view(),
         name="me-order-reschedule",
+    ),
+    path(
+        "orders/<int:pk>/receipt.pdf",
+        OrderReceiptUrlView.as_view(),
+        name="me-order-receipt-url",
     ),
 ]

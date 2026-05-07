@@ -115,6 +115,19 @@ CI numbers will be lower (2-vCPU shared runner). `bench/baseline.json` is the ga
 
 State changes (`order.skipped`, `order.rescheduled`, `order.cancelled`) fan out to tenant-configured HTTP endpoints with HMAC-SHA256 signed payloads. The delivery worker runs via `python manage.py deliver_webhooks` (one-shot) or `--loop` (long-running). Failed deliveries retry on the schedule `1, 2, 4, 8, 16` minutes and then move to a dead-letter queue. See [ARCHITECTURE.md#webhooks](./ARCHITECTURE.md#webhooks) for the full contract — payload shape, headers, retry policy, and the admin DLQ API.
 
+## Receipts
+
+Each order has a downloadable PDF receipt. The flow is two-step so the PDF can be served without leaking the JWT:
+
+```
+GET /api/me/orders/{id}/receipt.pdf            # auth: JWT
+  -> { "url": "<signed link>", "expires_at": <ts> }
+GET <signed link>                              # auth: signature only
+  -> 200 application/pdf
+```
+
+The signed URL is HMAC-SHA256 over `(order_id, expires_at)`, valid for one hour, and unsigned/tampered links return 403. Receipt bytes are deterministic — `SOURCE_DATE_EPOCH` is pinned and the canvas is created with `invariant=1`, so the same order produces a byte-identical PDF on every render. The streaming endpoint includes the `X-Receipt-SHA256` header for downstream caching.
+
 ## What this is not
 
 - Not a real payment processor integration. `PaymentProvider` is an interface; the default `FakePaymentProvider` returns deterministic tokens. To wire Stripe, implement `tokenize()` against the Stripe SDK and set `PAYMENT_PROVIDER` in settings.

@@ -1,16 +1,29 @@
-"""Order endpoints — list, skip, reschedule."""
+"""Order endpoints — list, skip, reschedule, receipt."""
 from __future__ import annotations
 
+import time
+
+from django.http import HttpResponse
+from django.urls import reverse
 from rest_framework import generics, status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.pagination import CursorPagination
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Order, OrderStatus
+from .receipts import (
+    render_receipt_pdf,
+    sign_receipt_url,
+    verify_receipt_signature,
+)
 from .serializers import OrderSerializer, RescheduleSerializer
 from .state import is_transition_allowed
+
+# Signed receipt URLs are valid for one hour.
+RECEIPT_URL_TTL_SECONDS = 3600
 
 
 class OrderCursorPagination(CursorPagination):
@@ -77,3 +90,58 @@ class OrderRescheduleView(APIView):
             },
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+class OrderReceiptUrlView(APIView):
+    """Return a short-lived signed URL the client can follow to fetch the PDF."""
+
+    def get(self, request: Request, pk: int) -> Response:
+        order = _get_user_order(request, pk)
+        expires_at = int(time.time()) + RECEIPT_URL_TTL_SECONDS
+        signature = sign_receipt_url(order.id, expires_at)
+        path = reverse("order-receipt-pdf", args=[order.id])
+        url = request.build_absolute_uri(f"{path}?expires={expires_at}&sig={signature}")
+        return Response(
+            {"url": url, "expires_at": expires_at},
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrderReceiptPdfView(APIView):
+    """Stream the PDF if the URL signature is valid and unexpired.
+
+    No JWT — the signed URL itself is the proof of access. This is what
+    lets clients pass the link to a download manager or preview pane that
+    has no Authorization header support.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+
+    def get(self, request: Request, pk: int) -> HttpResponse:
+        try:
+            expires_at = int(request.query_params.get("expires", "0"))
+        except (TypeError, ValueError) as exc:
+            raise PermissionDenied("invalid expires") from exc
+        signature = request.query_params.get("sig", "")
+        if not signature or expires_at <= 0:
+            raise PermissionDenied("missing signature or expires")
+        if expires_at < int(time.time()):
+            raise PermissionDenied("link expired")
+        if not verify_receipt_signature(pk, expires_at, signature):
+            raise PermissionDenied("invalid signature")
+        try:
+            order = Order.objects.select_related("subscription__plan").get(pk=pk)
+        except Order.DoesNotExist as exc:
+            raise NotFound("order not found") from exc
+        import hashlib
+
+        pdf_bytes = render_receipt_pdf(order)
+        return HttpResponse(
+            pdf_bytes,
+            content_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="receipt-{order.id}.pdf"',
+                "X-Receipt-SHA256": hashlib.sha256(pdf_bytes).hexdigest(),
+            },
+        )
