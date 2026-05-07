@@ -63,7 +63,7 @@ jobs:
       - name: Migrations
         run: poetry run python manage.py migrate --noinput
       - name: pytest with coverage
-        run: poetry run pytest --cov=apps --cov-report=xml --cov-fail-under=80
+        run: poetry run pytest --cov=apps --cov-report=xml --cov-fail-under=85
       - name: Upload coverage XML
         uses: actions/upload-artifact@v4
         if: always()

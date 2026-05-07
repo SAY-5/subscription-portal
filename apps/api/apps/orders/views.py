@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from .models import Order, OrderStatus
 from .serializers import OrderSerializer, RescheduleSerializer
+from .state import is_transition_allowed
 
 
 class OrderCursorPagination(CursorPagination):
@@ -39,7 +40,7 @@ class OrderListView(generics.ListAPIView):
 class OrderSkipView(APIView):
     def post(self, request: Request, pk: int) -> Response:
         order = _get_user_order(request, pk)
-        if order.is_terminal:
+        if not is_transition_allowed(order.status, "skip"):
             raise ValidationError(
                 f"Cannot skip an order in status '{order.status}'"
             )
@@ -51,7 +52,7 @@ class OrderSkipView(APIView):
 class OrderRescheduleView(APIView):
     def post(self, request: Request, pk: int) -> Response:
         order = _get_user_order(request, pk)
-        if order.is_terminal:
+        if not is_transition_allowed(order.status, "reschedule"):
             raise ValidationError(
                 f"Cannot reschedule an order in status '{order.status}'"
             )

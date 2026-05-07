@@ -28,6 +28,7 @@ ruff = "^0.6"
 mypy = "^1.11"
 django-stubs = {extras = ["compatible-mypy"], version = "^5.0"}
 djangorestframework-stubs = {extras = ["compatible-mypy"], version = "^3.15"}
+hypothesis = "^6.115"
 
 [build-system]
 requires = ["poetry-core"]
@@ -36,7 +37,7 @@ build-backend = "poetry.core.masonry.api"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py", "tests.py"]
-addopts = "-ra --strict-markers --cov=apps --cov-report=term-missing --cov-report=xml --cov-fail-under=80"
+addopts = "-ra --strict-markers --cov=apps --cov-report=term-missing --cov-report=xml --cov-fail-under=85"
 testpaths = ["apps", "tests"]
 filterwarnings = [
     "ignore::DeprecationWarning",
