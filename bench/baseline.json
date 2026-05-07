@@ -1,0 +1,10 @@
+{
+  "_comment": "Baseline numbers used by bench-regress as a perf-drift gate. These reflect a 10-users x 30s bench-smoke run on a GitHub-hosted ubuntu-latest runner against a runserver+sqlite stack. Rotate when intentional perf shifts are accepted.",
+  "users": 10,
+  "duration_s": 30,
+  "throughput_rps": 60.0,
+  "p50_ms": 80.0,
+  "p95_ms": 250.0,
+  "p99_ms": 500.0,
+  "error_rate": 0.0
+}

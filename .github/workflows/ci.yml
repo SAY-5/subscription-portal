@@ -162,6 +162,57 @@ jobs:
           path: apps/web/playwright-report
           if-no-files-found: ignore
 
+  bench-smoke:
+    name: bench smoke (10u x 30s)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DJANGO_SECRET_KEY: ci-bench-secret
+      DATABASE_URL: sqlite:///bench.sqlite3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==1.8.3
+      - name: Install deps
+        run: poetry install --no-root --no-interaction
+      - name: Migrate + seed bench
+        run: |
+          poetry run python manage.py migrate --noinput
+          poetry run python manage.py seed_bench --orders 30
+      - name: Start Django
+        run: |
+          poetry run python manage.py runserver 127.0.0.1:8001 --noreload >/tmp/django.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8001/health/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8001/health/
+      - name: Run bench smoke
+        run: |
+          mkdir -p ../../bench/results
+          poetry run python ../../bench/load.py \
+            --base-url http://127.0.0.1:8001 \
+            --users 10 --duration 30
+      - name: Bench regression gate
+        run: |
+          CURRENT=$(ls -t ../../bench/results/*.json | head -1)
+          poetry run python ../../bench/regress.py \
+            --baseline ../../bench/baseline.json \
+            --current "$CURRENT"
+      - name: Upload bench result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-result
+          path: ${{ github.workspace }}/bench/results/*.json
+          if-no-files-found: ignore
+
   build:
     name: build images
     runs-on: ubuntu-latest

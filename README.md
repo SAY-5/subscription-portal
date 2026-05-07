@@ -82,7 +82,34 @@ Layouts were audited at three widths:
 | 768px | iPad / tablet         | Two-column form grids; nav stays inline                  |
 | 1280px| desktop               | Two-column dashboard cards, max content width 4xl        |
 
-The Playwright suite includes a `mobile-chrome` project (Pixel 5 viewport) that runs the same scenarios against the mobile layout.
+The Playwright suite includes a `mobile-chrome` project (Pixel 5 viewport) that runs the same scenarios against the mobile layout, plus a dedicated `mobile.spec.ts` that asserts on a 375px viewport: no horizontal scroll, every interactive control >= 44px on its largest axis, all four account pages mount cleanly.
+
+## Load bench
+
+A hand-rolled async httpx harness lives at `bench/load.py`.
+
+```sh
+# Local: 100 users x 5 minutes against a Django dev server.
+make bench
+
+# CI smoke: 10 users x 30s.
+make bench-smoke
+
+# Drift gate vs the checked-in baseline (>30% regression fails).
+make bench-regress
+```
+
+Each run writes `bench/results/<timestamp>.json` plus a terse columnar text report. Indicative numbers from `make bench-smoke` against `runserver` + sqlite on a 2024 M3 Mac:
+
+| metric          | list_orders | skip_order | reschedule_order | overall |
+| --------------- | ----------- | ---------- | ---------------- | ------- |
+| throughput rps  |             |            |                  | ~290    |
+| p50 latency ms  | 39          | 24         | 24               | 34      |
+| p95 latency ms  | 51          | 35         | 34               | 49      |
+| p99 latency ms  | 62          | 58         | 48               | 60      |
+| error rate      | 0           | 0          | 0                | 0       |
+
+CI numbers will be lower (2-vCPU shared runner). `bench/baseline.json` is the gate the regression check compares against; rotate it deliberately when an intentional perf shift is accepted.
 
 ## What this is not
 

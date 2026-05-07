@@ -78,3 +78,6 @@ Thumbs.db
 logs/
 tmp/
 .cache/
+
+# Bench output (results are timestamped artifacts, not source).
+bench/results/

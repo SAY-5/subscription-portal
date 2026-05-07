@@ -1,4 +1,4 @@
-.PHONY: help install install-api install-web migrate seed dev dev-api dev-web test test-api test-web lint lint-api lint-web typecheck typecheck-api typecheck-web e2e clean
+.PHONY: help install install-api install-web migrate seed dev dev-api dev-web test test-api test-web lint lint-api lint-web typecheck typecheck-api typecheck-web e2e bench bench-smoke bench-regress clean
 
 help:
 	@echo "Targets:"
@@ -61,6 +61,17 @@ typecheck-web:
 
 e2e:
 	cd apps/web && pnpm exec playwright test
+
+bench:
+	cd apps/api && poetry run python ../../bench/load.py --users 100 --duration 300
+
+bench-smoke:
+	cd apps/api && poetry run python ../../bench/load.py --users 10 --duration 30
+
+bench-regress:
+	@CURRENT=$$(ls -t bench/results/*.json | head -1); \
+	if [ -z "$$CURRENT" ]; then echo "no bench result found; run make bench or bench-smoke first" >&2; exit 1; fi; \
+	cd apps/api && poetry run python ../../bench/regress.py --baseline ../../bench/baseline.json --current ../../$$CURRENT
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
